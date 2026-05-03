@@ -1,0 +1,334 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { 
+  Leaf, 
+  Bug, 
+  Fish, 
+  Bird, 
+  Dog, 
+  Trees, 
+  Dna, 
+  Trophy, 
+  Heart, 
+  ChevronRight, 
+  Star, 
+  Info,
+  Sparkles,
+  Search,
+  BookOpen,
+  ArrowLeft
+} from 'lucide-react';
+
+// Database Materi & Pertanyaan
+const GAME_DATA = {
+  levels: [
+    {
+      id: 1,
+      title: "Kingdom Monera & Protista",
+      icon: <Dna className="w-6 h-6" />,
+      color: "bg-purple-500",
+      description: "Makhluk mikroskopis satu sel.",
+      questions: [
+        { id: 101, text: "Bakteri termasuk ke dalam Kingdom apa?", options: ["Monera", "Protista", "Fungi", "Plantae"], answer: "Monera" },
+        { id: 102, text: "Amoeba bergerak menggunakan apa?", options: ["Kaki Semu", "Silia", "Flagela", "Sayap"], answer: "Kaki Semu" }
+      ]
+    },
+    {
+      id: 2,
+      title: "Kingdom Fungi",
+      icon: <Trees className="w-6 h-6" />,
+      color: "bg-orange-500",
+      description: "Dunia jamur dan pengurai.",
+      questions: [
+        { id: 201, text: "Jamur mendapatkan makanan dengan cara?", options: ["Fotosintesis", "Saprofit/Parasit", "Berburu", "Makan Tanah"], answer: "Saprofit/Parasit" },
+        { id: 202, text: "Dinding sel jamur terbuat dari bahan?", options: ["Selulosa", "Kitin", "Protein", "Lemak"], answer: "Kitin" }
+      ]
+    },
+    {
+      id: 3,
+      title: "Kingdom Plantae",
+      icon: <Leaf className="w-6 h-6" />,
+      color: "bg-green-600",
+      description: "Tumbuhan hijau penghasil oksigen.",
+      questions: [
+        { id: 301, text: "Tumbuhan yang memiliki pembuluh angkut disebut?", options: ["Tracheophyta", "Bryophyta", "Alga", "Lumut"], answer: "Tracheophyta" },
+        { id: 302, text: "Alat reproduksi pada tumbuhan berbiji tertutup adalah?", options: ["Spora", "Bunga", "Strobila", "Tunas"], answer: "Bunga" }
+      ]
+    }
+  ],
+  easterEggs: [
+    { id: 'ee1', code: 'PROTISTA', reward: 'Kartu Emas Amoeba', hint: 'Ketik nama kingdom mikroskopis pertama' },
+    { id: 'ee2', code: 'LINNAEUS', reward: 'Gelar Bapak Taksonomi', hint: 'Siapa Bapak Taksonomi dunia?' }
+  ]
+};
+
+const App = () => {
+  const [view, setView] = useState('splash'); // splash, map, quiz, study, collection
+  const [activeLevel, setActiveLevel] = useState(null);
+  const [currentQuestionIdx, setCurrentQuestionIdx] = useState(0);
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [unlockedLevels, setUnlockedLevels] = useState([1]);
+  const [inventory, setInventory] = useState([]);
+  const [showFeedback, setShowFeedback] = useState(null);
+  const [isTransitioning, setIsTransitioning] = useState(false);
+  const [searchCode, setSearchCode] = useState('');
+
+  // Fungsi transisi halus untuk mencegah layar putih
+  const navigateTo = (nextView, levelData = null) => {
+    setIsTransitioning(true);
+    setTimeout(() => {
+      setView(nextView);
+      if (levelData) {
+        setActiveLevel(levelData);
+        setCurrentQuestionIdx(0);
+      }
+      setIsTransitioning(false);
+    }, 300); // Durasi animasi
+  };
+
+  const handleAnswer = (selected) => {
+    const isCorrect = selected === activeLevel.questions[currentQuestionIdx].answer;
+    
+    if (isCorrect) {
+      setScore(prev => prev + 100);
+      setShowFeedback('correct');
+    } else {
+      setLives(prev => prev - 1);
+      setShowFeedback('wrong');
+    }
+
+    setTimeout(() => {
+      setShowFeedback(null);
+      if (isCorrect || lives > 1) {
+        if (currentQuestionIdx < activeLevel.questions.length - 1) {
+          setCurrentQuestionIdx(prev => prev + 1);
+        } else {
+          // Tamat Level
+          if (!unlockedLevels.includes(activeLevel.id + 1)) {
+            setUnlockedLevels(prev => [...prev, activeLevel.id + 1]);
+          }
+          navigateTo('map');
+        }
+      } else {
+        // Game Over
+        setLives(3);
+        setScore(0);
+        navigateTo('map');
+      }
+    }, 1000);
+  };
+
+  const checkEasterEgg = () => {
+    const found = GAME_DATA.easterEggs.find(ee => ee.code === searchCode.toUpperCase());
+    if (found && !inventory.includes(found.reward)) {
+      setInventory(prev => [...prev, found.reward]);
+      alert(`Selamat! Anda menemukan: ${found.reward}`);
+      setSearchCode('');
+    } else {
+      setSearchCode('');
+    }
+  };
+
+  // Komponen Feedback Overlay
+  const Feedback = ({ type }) => (
+    <div className={`fixed inset-0 z-50 flex items-center justify-center animate-in fade-in duration-300 ${type === 'correct' ? 'bg-green-500/20' : 'bg-red-500/20'}`}>
+      <div className={`p-8 rounded-2xl shadow-2xl transform animate-bounce ${type === 'correct' ? 'bg-green-600' : 'bg-red-600'} text-white text-center`}>
+        {type === 'correct' ? <Sparkles className="w-16 h-16 mx-auto mb-2" /> : <Info className="w-16 h-16 mx-auto mb-2" />}
+        <h2 className="text-2xl font-bold">{type === 'correct' ? 'Luar Biasa!' : 'Kurang Tepat!'}</h2>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-stone-100 font-sans text-stone-800 flex flex-col items-center overflow-hidden">
+      
+      {/* Global Transition Overlay */}
+      <div className={`fixed inset-0 z-[100] bg-stone-900 transition-opacity duration-300 pointer-events-none ${isTransitioning ? 'opacity-100' : 'opacity-0'}`} />
+
+      {/* Header Stats */}
+      {view !== 'splash' && (
+        <div className="w-full max-w-md bg-white p-4 shadow-md flex justify-between items-center z-10">
+          <div className="flex items-center gap-2">
+            <Trophy className="text-yellow-500 w-5 h-5" />
+            <span className="font-bold text-lg leading-none">{score}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            {[...Array(3)].map((_, i) => (
+              <Heart key={i} className={`w-5 h-5 ${i < lives ? 'fill-red-500 text-red-500' : 'text-stone-300'}`} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Main Content Area */}
+      <main className="flex-1 w-full max-w-md relative overflow-y-auto pb-20">
+        
+        {/* Splash Screen */}
+        {view === 'splash' && (
+          <div className="h-full flex flex-col items-center justify-center p-8 text-center space-y-6">
+            <div className="w-32 h-32 bg-green-600 rounded-3xl flex items-center justify-center shadow-xl rotate-3 animate-pulse">
+              <Leaf className="w-20 h-20 text-white" />
+            </div>
+            <div>
+              <h1 className="text-4xl font-black text-green-800 tracking-tight">BIOPEDIA</h1>
+              <p className="text-stone-500 font-medium">Petualangan Klasifikasi Makhluk Hidup</p>
+            </div>
+            <button 
+              onClick={() => navigateTo('map')}
+              className="w-full py-4 bg-green-600 hover:bg-green-700 text-white rounded-2xl font-bold text-xl shadow-lg active:scale-95 transition-transform"
+            >
+              Mulai Petualangan
+            </button>
+          </div>
+        )}
+
+        {/* Map View */}
+        {view === 'map' && (
+          <div className="p-6 space-y-6">
+            <header className="flex justify-between items-end">
+              <div>
+                <p className="text-stone-400 text-sm font-bold uppercase tracking-widest">Progress Anda</p>
+                <h2 className="text-2xl font-bold text-stone-800">Daftar Kingdom</h2>
+              </div>
+              <button onClick={() => navigateTo('collection')} className="p-2 bg-white rounded-xl shadow-sm border border-stone-200">
+                <Sparkles className="w-6 h-6 text-yellow-500" />
+              </button>
+            </header>
+
+            <div className="grid gap-4">
+              {GAME_DATA.levels.map((level) => {
+                const isLocked = !unlockedLevels.includes(level.id);
+                return (
+                  <div 
+                    key={level.id}
+                    onClick={() => !isLocked && navigateTo('quiz', level)}
+                    className={`relative p-5 rounded-2xl border-b-4 transition-all active:scale-95 ${
+                      isLocked 
+                      ? 'bg-stone-200 border-stone-300 grayscale cursor-not-allowed' 
+                      : `${level.color} border-black/20 text-white shadow-lg cursor-pointer`
+                    }`}
+                  >
+                    <div className="flex items-center gap-4">
+                      <div className={`p-3 rounded-xl ${isLocked ? 'bg-stone-300' : 'bg-white/20'}`}>
+                        {level.icon}
+                      </div>
+                      <div className="flex-1">
+                        <h3 className="font-bold text-lg leading-tight">{level.title}</h3>
+                        <p className={`text-sm ${isLocked ? 'text-stone-500' : 'text-white/80'}`}>{level.description}</p>
+                      </div>
+                      {!isLocked && <ChevronRight className="w-5 h-5 opacity-50" />}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Easter Egg Input Area */}
+            <div className="mt-8 p-4 bg-amber-50 rounded-2xl border-2 border-dashed border-amber-200 text-center">
+              <p className="text-xs font-bold text-amber-600 mb-2">MASUKKAN KODE RAHASIA</p>
+              <div className="flex gap-2">
+                <input 
+                  type="text" 
+                  value={searchCode}
+                  onChange={(e) => setSearchCode(e.target.value)}
+                  placeholder="Kode..."
+                  className="flex-1 p-2 rounded-lg border border-amber-200 uppercase text-center"
+                />
+                <button onClick={checkEasterEgg} className="bg-amber-600 text-white px-4 rounded-lg">Cek</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Quiz View */}
+        {view === 'quiz' && activeLevel && (
+          <div className="p-6 h-full flex flex-col">
+            <div className="mb-6 flex items-center justify-between">
+              <button onClick={() => navigateTo('map')} className="p-2 -ml-2"><ArrowLeft /></button>
+              <div className="bg-stone-200 h-2 flex-1 mx-4 rounded-full overflow-hidden">
+                <div 
+                  className="bg-green-500 h-full transition-all duration-500" 
+                  style={{ width: `${((currentQuestionIdx + 1) / activeLevel.questions.length) * 100}%` }}
+                />
+              </div>
+              <span className="text-xs font-black text-stone-400">{currentQuestionIdx + 1}/{activeLevel.questions.length}</span>
+            </div>
+
+            <div className="flex-1 flex flex-col justify-center space-y-8">
+              <div className="bg-white p-6 rounded-3xl shadow-sm border border-stone-200">
+                <h2 className="text-xl font-bold text-center text-stone-700">
+                  {activeLevel.questions[currentQuestionIdx].text}
+                </h2>
+              </div>
+
+              <div className="grid gap-3">
+                {activeLevel.questions[currentQuestionIdx].options.map((opt, i) => (
+                  <button
+                    key={i}
+                    onClick={() => handleAnswer(opt)}
+                    className="w-full p-4 bg-white hover:bg-stone-50 border-2 border-stone-200 rounded-2xl text-left font-bold text-stone-600 shadow-sm transition-all active:border-green-500 active:text-green-600"
+                  >
+                    <span className="inline-block w-8 h-8 mr-3 bg-stone-100 rounded-lg text-center leading-8 text-sm">
+                      {String.fromCharCode(65 + i)}
+                    </span>
+                    {opt}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Collection View */}
+        {view === 'collection' && (
+          <div className="p-6">
+            <header className="flex items-center gap-4 mb-8">
+              <button onClick={() => navigateTo('map')} className="p-2 bg-white rounded-xl shadow-sm border border-stone-200">
+                <ArrowLeft className="w-5 h-5" />
+              </button>
+              <h2 className="text-2xl font-black text-stone-800 tracking-tight">Koleksi Item</h2>
+            </header>
+
+            <div className="grid grid-cols-2 gap-4">
+              {inventory.length === 0 ? (
+                <div className="col-span-2 py-20 text-center text-stone-400">
+                  <BookOpen className="w-12 h-12 mx-auto mb-2 opacity-20" />
+                  <p>Belum ada koleksi.<br/>Cari kode rahasia!</p>
+                </div>
+              ) : (
+                inventory.map((item, idx) => (
+                  <div key={idx} className="bg-white p-4 rounded-2xl shadow-sm border border-stone-200 text-center">
+                    <div className="w-12 h-12 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-2">
+                      <Star className="text-yellow-600 fill-yellow-600 w-6 h-6" />
+                    </div>
+                    <p className="text-xs font-black uppercase text-stone-600">{item}</p>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        )}
+
+      </main>
+
+      {/* Footer Navigation */}
+      {view !== 'splash' && (
+        <nav className="fixed bottom-0 w-full max-w-md bg-white border-t border-stone-200 px-6 py-3 flex justify-around items-center z-10 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
+          <button onClick={() => navigateTo('map')} className={`flex flex-col items-center gap-1 ${view === 'map' ? 'text-green-600' : 'text-stone-400'}`}>
+            <Leaf className="w-6 h-6" />
+            <span className="text-[10px] font-bold">JELAJAH</span>
+          </button>
+          <button onClick={() => navigateTo('collection')} className={`flex flex-col items-center gap-1 ${view === 'collection' ? 'text-yellow-600' : 'text-stone-400'}`}>
+            <Trophy className="w-6 h-6" />
+            <span className="text-[10px] font-bold">KOLEKSI</span>
+          </button>
+        </nav>
+      )}
+
+      {/* Feedback Popups */}
+      {showFeedback && <Feedback type={showFeedback} />}
+    </div>
+  );
+};
+
+export default App;
